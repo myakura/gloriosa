@@ -39,6 +39,21 @@ chrome.action.onClicked.addListener(async (tab) => {
 	}
 });
 
+// Listen for keyboard commands
+chrome.commands.onCommand.addListener(async (command, tab) => {
+	if (command === 'get-content-in-markdown') {
+		const targetTab = tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+		if (!targetTab) return;
+		try {
+			await handleBrowserAction(targetTab);
+		}
+		catch (error) {
+			console.error('Command action failed:', error);
+			showErrorBadge('✗');
+		}
+	}
+});
+
 /**
  * Main handler for browser action clicks
  * @param {chrome.tabs.Tab} tab - The active tab
