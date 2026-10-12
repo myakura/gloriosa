@@ -4,7 +4,7 @@ A browser extension that extracts the main content from web pages and converts i
 
 ## Features
 
-- **One-Click Extraction**: Click the browser toolbar button to instantly extract and convert page content
+- **One-Click Extraction**: Click the browser toolbar button, or run the `get-content-in-markdown` command (assign a shortcut in the browser's extension shortcut settings), to extract and convert page content
 - **Clean Content**: Automatically removes ads, navigation, sidebars, and other clutter using Readability.js
 - **Markdown Output**: Converts extracted HTML to clean, properly formatted Markdown
 - **Clipboard Integration**: Automatically copies the Markdown to your clipboard for immediate use
@@ -46,7 +46,9 @@ Gloriosa is built on top of two excellent open-source libraries:
 │   └── turndown-7.2.1.js     # Turndown library
 ├── icons/
 │   ├── icon_gray.png         # Extension icon
-│   └── icon_lightgray.png    # Toolbar icon
+│   ├── icon_lightgray.png    # Toolbar icon
+│   ├── icon_black.png        # Toolbar icon for light themes
+│   └── icon_white.png        # Toolbar icon for dark themes
 └── README.md                  # This file
 ```
 
