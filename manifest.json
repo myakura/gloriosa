@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Gloriosa",
-	"version": "0.0.6",
+	"version": "0.0.7",
 	"description": "Get content in Markdown",
 	"icons": {
 		"48": "icons/icon_gray.png",
@@ -21,11 +21,13 @@
 		}
 	},
 	"permissions": ["activeTab", "scripting", "clipboardWrite"],
-	"host_permissions": ["<all_urls>"],
 	"browser_specific_settings": {
 		"gecko": {
 			"id": "{ee5b47ec-fc7c-4ff3-b136-6778dda99189}",
-			"strict_min_version": "109.0"
+			"strict_min_version": "140.0",
+			"data_collection_permissions": {
+				"required": ["none"]
+			}
 		}
 	}
 }

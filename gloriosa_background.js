@@ -87,7 +87,7 @@ async function handleBrowserAction(tab) {
 		console.log('Markdown conversion complete, length:', extractedContent.markdown.length, 'characters');
 
 		console.log('Copying to clipboard...');
-		await copyText(extractedContent.markdown);
+		await copyText(tab.id, extractedContent.markdown);
 
 		showSuccessBadge('✓');
 
@@ -120,24 +120,23 @@ async function handleBrowserAction(tab) {
 }
 
 /**
- * Copies the given text to the clipboard by injecting into the active tab.
- * Mirrors the provided snippet's behavior.
+ * Copies the given text to the clipboard by injecting into the target tab.
+ * @param {number} tabId - The tab ID to copy in
  * @param {string} text - The text to copy to the clipboard
- * @returns {Promise<chrome.scripting.InjectionResult[]>}
+ * @returns {Promise<void>}
  */
-async function copyText(text) {
-	try {
-		const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-		return chrome.scripting.executeScript({
-			target: { tabId: tab.id },
-			func: async (text) => {
-				await navigator.clipboard.writeText(text);
-			},
-			args: [text],
-		});
-	}
-	catch (error) {
-		throw error;
+async function copyText(tabId, text) {
+	const results = await chrome.scripting.executeScript({
+		target: { tabId },
+		func: async (textToCopy) => {
+			await navigator.clipboard.writeText(textToCopy);
+			return true;
+		},
+		args: [text],
+	});
+	const first = results?.[0];
+	if (!first || first.error || first.result !== true) {
+		throw new Error(first?.error?.message || 'Failed to write to clipboard');
 	}
 }
 
@@ -147,6 +146,7 @@ async function copyText(text) {
  * @returns {Promise<Object>} - Extraction result
  */
 async function injectContentScript(tabId) {
+	let cleanup = () => {};
 	try {
 		console.log('Setting up message listener for tab:', tabId);
 
@@ -155,8 +155,7 @@ async function injectContentScript(tabId) {
 			const messageListener = (message, sender) => {
 				if (sender.tab?.id === tabId && message.type === 'CONTENT_EXTRACTED') {
 					console.log('Received extraction result from content script');
-					chrome.runtime.onMessage.removeListener(messageListener);
-					clearTimeout(timeoutId);
+					cleanup();
 					resolve({
 						success: message.success,
 						content: message.content,
@@ -167,14 +166,19 @@ async function injectContentScript(tabId) {
 				}
 			};
 
-			chrome.runtime.onMessage.addListener(messageListener);
-
 			// Set a timeout to handle cases where no response is received
 			const timeoutId = setTimeout(() => {
 				console.error('Content extraction timed out after 10 seconds');
-				chrome.runtime.onMessage.removeListener(messageListener);
+				cleanup();
 				reject(new Error('Content extraction timeout'));
 			}, 10000); // 10 second timeout
+
+			cleanup = () => {
+				chrome.runtime.onMessage.removeListener(messageListener);
+				clearTimeout(timeoutId);
+			};
+
+			chrome.runtime.onMessage.addListener(messageListener);
 		});
 
 		console.log('Injecting Readability.js library...');
@@ -203,6 +207,7 @@ async function injectContentScript(tabId) {
 
 	}
 	catch (error) {
+		cleanup();
 		console.error('Script injection failed:', error);
 
 		if (error.message.includes('Cannot access') || error.message.includes('Cannot access a chrome')) {
