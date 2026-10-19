@@ -41,16 +41,20 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 // Listen for keyboard commands
 chrome.commands.onCommand.addListener(async (command, tab) => {
-	if (command === 'get-content-in-markdown') {
-		const targetTab = tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-		if (!targetTab) return;
-		try {
-			await handleBrowserAction(targetTab);
-		}
-		catch (error) {
-			console.error('Command action failed:', error);
-			showErrorBadge('✗');
-		}
+	if (command !== 'get-content-in-markdown') return;
+
+	// Chrome and Firefox 126+ (Bug 1885296) pass the active tab; fall back to
+	// tabs.query only when the command fires without a tab context (or on Firefox <126).
+	const targetTab = tab?.id != null
+		? tab
+		: (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+	if (targetTab?.id == null) return;
+	try {
+		await handleBrowserAction(targetTab);
+	}
+	catch (error) {
+		console.error('Command action failed:', error);
+		showErrorBadge('✗');
 	}
 });
 
