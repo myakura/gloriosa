@@ -18,8 +18,13 @@ function copyViaExecCommand(text) {
 	}
 	textarea.value = text;
 	textarea.select();
-	const copied = document.execCommand('copy');
-	textarea.value = '';
+	let copied = false;
+	try {
+		copied = document.execCommand('copy');
+	}
+	finally {
+		textarea.value = '';
+	}
 	if (!copied) {
 		throw new Error('document.execCommand("copy") returned false');
 	}
