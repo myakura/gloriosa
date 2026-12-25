@@ -123,24 +123,108 @@ async function handleBrowserAction(tab) {
 	}
 }
 
+const OFFSCREEN_DOCUMENT_PATH = 'gloriosa_offscreen.html';
+let offscreenCreating = null;
+
 /**
- * Copies the given text to the clipboard by injecting into the target tab.
- * @param {number} tabId - The tab ID to copy in
+ * Ensures the Chrome offscreen document for clipboard access exists.
+ * @returns {Promise<void>}
+ */
+async function ensureOffscreenDocument() {
+	if (!('offscreen' in chrome) || !chrome.offscreen) {
+		throw new Error('Offscreen API is unavailable');
+	}
+	if (typeof chrome.offscreen.hasDocument === 'function' && await chrome.offscreen.hasDocument()) {
+		return;
+	}
+	if (offscreenCreating) {
+		await offscreenCreating;
+		return;
+	}
+	offscreenCreating = chrome.offscreen.createDocument({
+		url: chrome.runtime.getURL(OFFSCREEN_DOCUMENT_PATH),
+		reasons: ['CLIPBOARD'],
+		justification: 'Write extracted Markdown content to the clipboard from the service worker.',
+	});
+	try {
+		await offscreenCreating;
+	}
+	catch (error) {
+		if (typeof chrome.offscreen.hasDocument === 'function' && await chrome.offscreen.hasDocument()) {
+			return;
+		}
+		if (String(error?.message ?? error).includes('Only a single offscreen')) {
+			return;
+		}
+		throw error;
+	}
+	finally {
+		offscreenCreating = null;
+	}
+}
+
+/**
+ * Copies the given text to the clipboard via the Chrome offscreen document.
+ * @param {string} text - The text to copy to the clipboard
+ * @returns {Promise<void>}
+ */
+async function copyTextViaOffscreen(text) {
+	await ensureOffscreenDocument();
+	const response = await chrome.runtime.sendMessage({
+		action: 'copy-to-clipboard',
+		text,
+	});
+	if (!response || response.error || !response.data?.copied) {
+		throw new Error(response?.error || 'Failed to write to clipboard via offscreen document');
+	}
+}
+
+/**
+ * Copies the given text to the clipboard, using the background context (Firefox),
+ * an offscreen document (Chrome), or tab script injection as a fallback
+ * so copying works on non-secure http:// pages as well.
+ * @param {number} tabId - The tab ID to copy in as fallback
  * @param {string} text - The text to copy to the clipboard
  * @returns {Promise<void>}
  */
 async function copyText(tabId, text) {
-	const results = await chrome.scripting.executeScript({
-		target: { tabId },
-		func: async (textToCopy) => {
-			await navigator.clipboard.writeText(textToCopy);
-			return true;
-		},
-		args: [text],
-	});
-	const first = results?.[0];
-	if (!first || first.error || first.result !== true) {
-		throw new Error(first?.error?.message || 'Failed to write to clipboard');
+	if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+		try {
+			await navigator.clipboard.writeText(text);
+			return;
+		}
+		catch {
+			// Fall through to offscreen or tab script injection.
+		}
+	}
+
+	let offscreenError = null;
+	if ('offscreen' in chrome && chrome.offscreen && typeof chrome.offscreen.createDocument === 'function') {
+		try {
+			await copyTextViaOffscreen(text);
+			return;
+		}
+		catch (error) {
+			offscreenError = error;
+		}
+	}
+
+	try {
+		const results = await chrome.scripting.executeScript({
+			target: { tabId },
+			func: async (textToCopy) => {
+				await navigator.clipboard.writeText(textToCopy);
+				return true;
+			},
+			args: [text],
+		});
+		const first = results?.[0];
+		if (!first || first.error || first.result !== true) {
+			throw new Error(first?.error?.message || 'Failed to write to clipboard');
+		}
+	}
+	catch (fallbackError) {
+		throw offscreenError || fallbackError;
 	}
 }
 
